@@ -100,6 +100,20 @@ final class TimetableProvider
     }
 
     /**
+     * Exams already written this school year for every configured student,
+     * from the school year's own start date (UntisClient::
+     * getCurrentSchoolyear(), same as fetchAbsences()) up to yesterday -
+     * the /exams/past tab. Cached under its own key, separate from the
+     * upcoming window of fetchExams().
+     *
+     * @return array{0: list<array{name: string, exams: list<Exam>, error: ?string}>, 1: CacheInfo}
+     */
+    public function fetchPastExams(): array
+    {
+        return $this->cachedGet('webuntis_dashboard.exams_past', fn () => $this->fetchPastExamsUncached());
+    }
+
+    /**
      * Absences on record for every configured student over the current
      * school year to date, most recent first. Not tied to a day: WebUntis is
      * asked for a window starting at the school year's own start date (see
@@ -574,6 +588,56 @@ final class TimetableProvider
                     );
                 } catch (UntisException $exception) {
                     $this->logger->warning('WebUntis exams lookup failed for {student}: {message}', [
+                        'student' => $student['name'],
+                        'message' => $exception->getMessage(),
+                    ]);
+                    $entry['error'] = $exception->getMessage();
+                }
+
+                $results[] = $entry;
+            }
+        } finally {
+            foreach ($sessions as $session) {
+                $session->logout();
+            }
+        }
+
+        return $results;
+    }
+
+    /**
+     * @return list<array{name: string, exams: list<Exam>, error: ?string}>
+     */
+    private function fetchPastExamsUncached(): array
+    {
+        $yesterday = new \DateTimeImmutable('yesterday', $this->config->timezone());
+
+        /** @var array<string, UntisClient> $sessions */
+        $sessions = [];
+        /** @var array<string, array{start: \DateTimeImmutable, end: \DateTimeImmutable}> $schoolyears */
+        $schoolyears = [];
+        $results = [];
+
+        try {
+            foreach ($this->config->students() as $student) {
+                $entry = ['name' => $student['name'], 'exams' => [], 'error' => null];
+
+                try {
+                    $accountId = $student['account'];
+                    $sessions[$accountId] ??= $this->connect($accountId);
+                    $schoolyears[$accountId] ??= $sessions[$accountId]->getCurrentSchoolyear();
+
+                    // On the school year's first day there is no past yet.
+                    if ($schoolyears[$accountId]['start'] <= $yesterday) {
+                        $entry['exams'] = $sessions[$accountId]->getExams(
+                            $schoolyears[$accountId]['start'],
+                            $yesterday,
+                            isset($student['element_id']) ? (int) $student['element_id'] : null,
+                            isset($student['element_type']) ? (int) $student['element_type'] : null,
+                        );
+                    }
+                } catch (UntisException $exception) {
+                    $this->logger->warning('WebUntis past exams lookup failed for {student}: {message}', [
                         'student' => $student['name'],
                         'message' => $exception->getMessage(),
                     ]);

@@ -99,6 +99,32 @@ for the app itself (bare metal, per `docs/nginx.conf.example`, or the one-image
   dashboard (already restricted at the network level, per the README) can
   tick a box, since this is meant for everyday use by the whole family, not
   a maintenance action.
+- Hand-entered exams (`/exams/new`, `/exams/{id}/edit`, `/exams/{id}/delete`
+  - new and edit share `DashboardController::examForm()`) follow the same
+  local-state pattern: `ManualExamStore`, `var/manual-exams.yaml`, keyed by
+  student *name* like `hide_subjects`, not token-gated, never sent to
+  WebUntis. `DashboardController::examsList()` (behind `/exams` and
+  `/exams/past`) merges them into the WebUntis
+  list at render time (never into the cached fetch, so no cache clear is
+  needed after a change) and tags each `Exam` via `manual`. In the exams
+  view a student's fetch error is moved to `exams_error` and rendered as a
+  quiet note above the list instead of replacing the column - the school
+  may deny `/api/exams` for good (403), and that must not hide the manual
+  entries. The subject picklist is a live `fetchSubjects()` call like
+  `/admin/subjects`, minus each student's `hide_subjects`, with a free-text
+  fallback when it comes back empty; when editing, the entry's own subject
+  is always added to the picklist so a save cannot silently change it.
+  The source shows as an `A`/`M` badge after the subject (full text in its
+  `title`), not as a word in the meta line. Past entries are kept for good
+  (no pruning) - they are what the "Vergangen" tab (`/exams/past`) shows,
+  alongside `TimetableProvider::fetchPastExams()` (school-year start, via
+  `getCurrentSchoolyear()` like absences, up to yesterday; own cache key).
+  Past dates are accepted in the form for the same reason. After a save or
+  delete the user lands on whichever tab the entry's date belongs to
+  (`examListRoute()`). `UntisClient::getExams()` calls `api/exams` before
+  the subject-name timetable lookup and skips the latter when there are no
+  exams - over a school-year window that lookup is big, and a school that
+  403s the module would otherwise pay for it on every fetch.
 - "Refresh now" in the footer (`POST /refresh`,
   `DashboardController::refresh()`) clears the whole cache pool, not just
   the current view's key, so no other view keeps showing the stale state the

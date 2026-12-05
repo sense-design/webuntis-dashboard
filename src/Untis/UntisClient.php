@@ -490,14 +490,20 @@ final class UntisClient
         ?int $elementId = null,
         ?int $elementType = null,
     ): array {
-        $subjectNames = $this->getSubjectNames($from, $to, $elementId, $elementType);
-
         $body = $this->apiGet('api/exams', [
             'startDate' => (int) $from->format('Ymd'),
             'endDate' => (int) $to->format('Ymd'),
             'klasseId' => -1,
             'withGrades' => 'false',
         ]);
+
+        // Resolving short subject codes reads the timetable over the whole
+        // range - for the past tab, a school year - so it is only paid for
+        // once api/exams has actually answered with something to resolve
+        // (a school that denies the module 403s above and never gets here).
+        $subjectNames = [] !== ($body['data']['exams'] ?? [])
+            ? $this->getSubjectNames($from, $to, $elementId, $elementType)
+            : [];
 
         $exams = [];
         foreach ($body['data']['exams'] ?? [] as $row) {

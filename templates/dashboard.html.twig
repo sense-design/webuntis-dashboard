@@ -11,6 +11,12 @@
             {{ t('homework.done_title') }}
         {%- elseif view == 'exams' -%}
             {{ t('exams.title') }}
+        {%- elseif view == 'exams_past' -%}
+            {{ t('exams.past_title') }}
+        {%- elseif view == 'exam_new' -%}
+            {{ t('exams.new_title') }}
+        {%- elseif view == 'exam_edit' -%}
+            {{ t('exams.edit_title') }}
         {%- elseif view == 'absences' -%}
             {{ t('absences.title') }}
         {%- elseif view == 'week' -%}
@@ -51,6 +57,12 @@
                 {{ t('homework.done_title') }}
             {%- elseif view == 'exams' -%}
                 {{ t('exams.title') }}
+            {%- elseif view == 'exams_past' -%}
+                {{ t('exams.past_title') }}
+            {%- elseif view == 'exam_new' -%}
+                {{ t('exams.new_title') }}
+            {%- elseif view == 'exam_edit' -%}
+                {{ t('exams.edit_title') }}
             {%- elseif view == 'absences' -%}
                 {{ t('absences.title') }}
             {%- elseif view == 'week' -%}
@@ -69,7 +81,7 @@
                 {{ nav.views_link(path('homework'), view in ['homework', 'homework_done'], 'homework') }}
             {% endif %}
             {% if exams_enabled %}
-                {{ nav.views_link(path('exams'), view == 'exams', 'exams') }}
+                {{ nav.views_link(path('exams'), view in ['exams', 'exams_past', 'exam_new', 'exam_edit'], 'exams') }}
             {% endif %}
             {% if absences_enabled %}
                 {{ nav.views_link(path('absences'), view == 'absences', 'absences') }}
@@ -103,6 +115,21 @@
                 <a class="subviews__link{{ view == 'homework_done' ? ' subviews__link--active' : '' }}"
                    href="{{ path('homework_done_list') }}"
                    {%- if view == 'homework_done' %} aria-current="page"{% endif %}>{{ t('homework.done_tab', {count: homework_done_count}) }}</a>
+            </nav>
+        {% endif %}
+
+        {# Neither tab is active while editing - it is reached from the list. #}
+        {% if view in ['exams', 'exams_past', 'exam_new', 'exam_edit'] %}
+            <nav class="subviews" aria-label="{{ t('exams.title') }}">
+                <a class="subviews__link{{ view == 'exams' ? ' subviews__link--active' : '' }}"
+                   href="{{ path('exams') }}"
+                   {%- if view == 'exams' %} aria-current="page"{% endif %}>{{ t('exams.list_tab') }}</a>
+                <a class="subviews__link{{ view == 'exams_past' ? ' subviews__link--active' : '' }}"
+                   href="{{ path('exams_past') }}"
+                   {%- if view == 'exams_past' %} aria-current="page"{% endif %}>{{ t('exams.past_tab') }}</a>
+                <a class="subviews__link{{ view == 'exam_new' ? ' subviews__link--active' : '' }}"
+                   href="{{ path('exam_new') }}"
+                   {%- if view == 'exam_new' %} aria-current="page"{% endif %}>{{ t('exams.new_tab') }}</a>
             </nav>
         {% endif %}
 
@@ -202,6 +229,53 @@
             </section>
         {% endfor %}
     </div>
+    {% elseif view in ['exam_new', 'exam_edit'] %}
+    <div class="admin__card">
+        {% if form_error %}
+            <p class="problem">{{ t(form_error) }}</p>
+        {% endif %}
+
+        <form method="post" action="{{ form_action }}">
+            <div class="admin__field">
+                <label for="exam-student">{{ t('exams.field_student') }}</label>
+                <select id="exam-student" name="student" required>
+                    {% for name in student_names %}
+                        <option value="{{ name }}"{{ values.student == name ? ' selected' : '' }}>{{ name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="admin__field">
+                <label for="exam-subject">{{ t('exams.field_subject') }}</label>
+                {% if subjects is not empty %}
+                    <select id="exam-subject" name="subject" required>
+                        <option value=""{{ values.subject == '' ? ' selected' : '' }} disabled>{{ t('exams.choose_subject') }}</option>
+                        {% for subject in subjects %}
+                            <option value="{{ subject }}"{{ values.subject == subject ? ' selected' : '' }}>{{ subject }}</option>
+                        {% endfor %}
+                    </select>
+                {% else %}
+                    <input type="text" id="exam-subject" name="subject" maxlength="100" required value="{{ values.subject }}">
+                    <p class="admin__hint">{{ t('exams.subjects_unavailable') }}</p>
+                {% endif %}
+            </div>
+
+            <div class="admin__field">
+                <label for="exam-topic">{{ t('exams.field_topic') }}</label>
+                <textarea id="exam-topic" name="topic" rows="3" maxlength="1000">{{ values.topic }}</textarea>
+            </div>
+
+            <div class="admin__field">
+                <label for="exam-date">{{ t('exams.field_date') }}</label>
+                <input type="date" id="exam-date" name="date" required value="{{ values.date }}">
+            </div>
+
+            <div class="admin__actions">
+                <button type="submit">{{ t('exams.save') }}</button>
+                <a class="admin__back" href="{{ path('exams') }}">{{ t('exams.cancel') }}</a>
+            </div>
+        </form>
+    </div>
     {% else %}
     <div class="columns">
         {% for student in students %}
@@ -260,15 +334,21 @@
                             {% endfor %}
                         </ol>
                     {% endif %}
-                {% elseif view == 'exams' %}
+                {% elseif view in ['exams', 'exams_past'] %}
+                    {% if student.exams_error %}
+                        <p class="exams__unavailable">{{ t('exams.unavailable', {message: student.exams_error}) }}</p>
+                    {% endif %}
                     {% if student.exams is empty %}
-                        <p class="empty">{{ t('exams.none') }}</p>
+                        <p class="empty">{{ view == 'exams_past' ? t('exams.none_past') : t('exams.none') }}</p>
                     {% else %}
-                        <ol class="exams">
+                        <ol class="exams{{ view == 'exams_past' ? ' exams--past' : '' }}">
                             {% for exam in student.exams %}
-                                <li class="exam">
+                                <li class="exam{{ exam.manual ? ' exam--manual' : '' }}">
                                     <div class="exam__head">
-                                        <span class="exam__subject">{{ exam.subject }}</span>
+                                        <span class="exam__subject">
+                                            {{- exam.subject -}}
+                                            <abbr class="exam__source" title="{{ exam.manual ? t('exams.source_manual') : t('exams.source_teacher') }}">{{ exam.manual ? t('exams.source_manual_short') : t('exams.source_teacher_short') }}</abbr>
+                                        </span>
                                         <span class="exam__date">{{ t('exams.on', {date: exam.date}) }}</span>
                                     </div>
                                     <p class="exam__meta">
@@ -277,7 +357,9 @@
                                         {% elseif exam.type is not empty or exam.name is not empty %}
                                             <span>{{ exam.type }}{{ exam.name }}</span>
                                         {% endif %}
-                                        <span>{{ exam.start }}–{{ exam.end }}</span>
+                                        {% if exam.start %}
+                                            <span>{{ exam.start }}–{{ exam.end }}</span>
+                                        {% endif %}
                                         {% if exam.teachers is not empty %}
                                             <span>{{ exam.teachers|join(', ') }}</span>
                                         {% endif %}
@@ -287,6 +369,14 @@
                                     </p>
                                     {% if exam.text %}
                                         <p class="exam__text">{{ exam.text }}</p>
+                                    {% endif %}
+                                    {% if exam.manual %}
+                                        <div class="exam__actions">
+                                            <a class="exam__action" href="{{ path('exam_edit', {id: exam.id}) }}">{{ t('exams.edit') }}</a>
+                                            <form method="post" action="{{ path('exam_delete', {id: exam.id}) }}">
+                                                <button type="submit" class="exam__action exam__action--delete">{{ t('exams.delete') }}</button>
+                                            </form>
+                                        </div>
                                     {% endif %}
                                 </li>
                             {% endfor %}

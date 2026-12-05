@@ -1,4 +1,8 @@
 :root {
+    /* Tells the browser which palette its own controls (the date picker's
+       calendar icon, checkboxes, scrollbars) should use - without it they
+       stay light-only and e.g. the calendar icon vanishes on a dark field. */
+    color-scheme: light;
     --paper: #ECEEF0;
     --card: #FFFFFF;
     --ink: #16191D;
@@ -18,6 +22,7 @@
    rule. */
 @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
+        color-scheme: dark;
         --paper: #14171A;
         --card: #1E2226;
         --ink: #ECEEF0;
@@ -30,6 +35,7 @@
 }
 
 :root[data-theme="dark"] {
+    color-scheme: dark;
     --paper: #14171A;
     --card: #1E2226;
     --ink: #ECEEF0;
@@ -539,6 +545,85 @@ body {
     margin: 0.2rem 0 0;
     font-size: 0.9375rem;
     white-space: pre-line;
+}
+
+/* Where an exam came from, as a one-letter badge right after the subject:
+   A(utomatic, from WebUntis) or M(anual, the dashboard's own form). The
+   full wording is in its title. */
+.exam__source {
+    display: inline-block;
+    margin-left: 0.4rem;
+    min-width: 1.15rem;
+    padding: 0 0.25rem;
+    border: 1px solid var(--rule);
+    border-radius: 999px;
+    color: var(--muted);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    line-height: 1.05rem;
+    text-align: center;
+    text-decoration: none;
+    vertical-align: 0.15em;
+    cursor: help;
+}
+
+.exam--manual .exam__source {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.exam__actions {
+    display: flex;
+    align-items: baseline;
+    gap: 1rem;
+    margin: 0.35rem 0 0;
+}
+
+.exam__actions form {
+    margin: 0;
+}
+
+.exam__action {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-size: 0.8125rem;
+    /* Same line box for the link and the button, so align-items: baseline
+       above puts both on one line. */
+    line-height: 1.45;
+    text-decoration: underline;
+    text-decoration-color: var(--rule);
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+
+.exam__action:hover,
+.exam__action:focus-visible {
+    color: var(--ink);
+    text-decoration-color: currentColor;
+}
+
+.exam__action--delete:hover,
+.exam__action--delete:focus-visible {
+    color: var(--alert);
+}
+
+/* Already written: the subject steps back, so the tab reads as a record
+   rather than something still to prepare for. */
+.exams--past .exam__subject {
+    color: var(--muted);
+    font-weight: 550;
+}
+
+/* A WebUntis exams fetch that failed (often a permanent 403 - the module is
+   a right the school has to grant) - quieter than .problem, since the
+   column still shows the manually entered exams below it. */
+.exams__unavailable {
+    margin: 0 0 1rem;
+    font-size: 0.8125rem;
+    color: var(--muted);
 }
 
 /* Absences ----------------------------------------------------------------- */
@@ -1071,6 +1156,9 @@ body {
 
 /* Admin ------------------------------------------------------------------ */
 
+/* The card/field/actions classes double as the dashboard's one other form,
+   /exams/new, so both read as the same kind of page. */
+
 .admin__card {
     max-width: 34rem;
     background: var(--card);
@@ -1108,7 +1196,10 @@ body {
 }
 
 .admin__field select,
-.admin__field input[type="number"] {
+.admin__field input[type="number"],
+.admin__field input[type="text"],
+.admin__field input[type="date"],
+.admin__field textarea {
     width: 100%;
     padding: 0.5rem 0.6rem;
     border: 1px solid var(--rule);

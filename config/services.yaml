@@ -30,6 +30,10 @@ services:
         arguments:
             $file: '%untis.homework_done_file%'
 
+    App\Untis\ManualExamStore:
+        arguments:
+            $file: '%kernel.project_dir%/var/manual-exams.yaml'
+
     App\Push\WebPush:
         arguments:
             $keyFile: '%kernel.project_dir%/var/push-vapid.pem'

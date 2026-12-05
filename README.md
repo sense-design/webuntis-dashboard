@@ -6,7 +6,8 @@ on today, and what changed.
 
 Symfony 7, PHP-FPM, nginx. No database, no queue, no build step. The only
 state - a filesystem cache, the admin-saved settings, which homework is
-ticked off, and the push subscriptions with their key - lives under `var/`.
+ticked off, hand-entered exams, and the push subscriptions with their key -
+lives under `var/`.
 
 | Timetable | Homework |
 | --- | --- |
@@ -247,6 +248,25 @@ endpoint. That endpoint filters by class rather than by student, so each
 exam's assigned-student list is checked instead, and subjects are resolved to
 long names the same way homework's are.
 
+Exams can also be entered by hand at `/exams/new` (the "Add" tab next to the
+list): student, subject (picked from the subjects WebUntis lists for the next
+two weeks, minus each student's hidden ones; a free-text field if that lookup
+fails), topic and date. They are merged into the same list, and every exam
+carries a one-letter badge after its subject saying where it came from: `A`
+(automatic, entered by the teacher in WebUntis) or `M` (entered manually on
+the dashboard); the full wording is in the badge's tooltip. This is meant for schools where the exams module
+answers `403` for parent/student accounts: that error then shows as a quiet
+note above the column instead of replacing it. Hand-entered exams are stored
+in `var/manual-exams.yaml`, never sent to WebUntis, and can be edited
+(`/exams/<id>/edit`, the same form) or deleted from the list. A past date is
+accepted, so a forgotten exam can be entered afterwards.
+
+`/exams/past` (the "Past" tab) lists exams already written, most recent
+first: this school year's from WebUntis (from the school year's own start
+date, same as absences, up to yesterday) plus every hand-entered one dated
+before today. Hand-entered exams are never pruned - they stay until deleted. Like ticking off
+homework, this is not token-gated.
+
 `/absences` switches to the absences list: every student's absences over the
 current school year to date (and up to 14 days ahead, for an already-planned
 absence like a doctor's appointment), most recent first, read from the mobile
@@ -388,7 +408,8 @@ src/Untis/TimetableProvider.php Session reuse per account, caching, error isolat
 src/Untis/Lesson.php            One timetable block
 src/Untis/Homework.php          One outstanding homework assignment
 src/Untis/HomeworkTracker.php   Local "done" marks, layered over Homework, never synced to WebUntis
-src/Untis/Exam.php              One upcoming exam
+src/Untis/Exam.php              One upcoming exam, from WebUntis or entered by hand
+src/Untis/ManualExamStore.php   Hand-entered exams in var/, never synced to WebUntis
 src/Untis/Absence.php           One absence entry, past or ongoing
 src/Untis/ParentsDay.php        One open parent-teacher day, with a student's booked appointments
 src/Untis/ParentsDayAppointment.php     One booked parent-teacher slot

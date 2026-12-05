@@ -12,6 +12,7 @@ use App\Untis\Exam;
 use App\Untis\Homework;
 use App\Untis\HomeworkTracker;
 use App\Untis\Lesson;
+use App\Untis\ManualExamStore;
 use App\Untis\ParentsDay;
 use App\Untis\ParentsDayAppointment;
 use App\Untis\TimetableProvider;
@@ -41,6 +42,7 @@ final class DashboardController extends AbstractController
         private readonly ConfigLoader $config,
         private readonly Translator $translator,
         private readonly HomeworkTracker $homeworkTracker,
+        private readonly ManualExamStore $manualExams,
         private readonly Packages $assets,
         private readonly CacheItemPoolInterface $cache,
     ) {
@@ -333,8 +335,15 @@ final class DashboardController extends AbstractController
     }
 
     /**
-     * The exams view: every student's upcoming exams, sorted by date. It has
+     * The exams view: every student's upcoming exams, sorted by date - the
+     * ones WebUntis has (entered by a teacher) merged with the ones entered
+     * by hand (ManualExamStore), each tagged with where it came from. It has
      * no day pager because, like homework, it is not day-scoped.
+     *
+     * A failed WebUntis fetch (some schools deny /api/exams with a 403 for
+     * every parent/student account) does not hide a student's manual
+     * entries: it moves to `exams_error` and shows as a note above them
+     * instead of replacing the whole column like everywhere else.
      *
      * Guarded by the `features.exams` config key; disabled, the route
      * behaves as if it did not exist, same as `/setup` without its token.
@@ -342,15 +351,47 @@ final class DashboardController extends AbstractController
     #[Route('/exams', name: 'exams', methods: ['GET'])]
     public function exams(): Response
     {
+        return $this->examsList(false);
+    }
+
+    /**
+     * The same list for exams already written: this school year's from
+     * WebUntis, every hand-entered one dated before today, most recent first.
+     */
+    #[Route('/exams/past', name: 'exams_past', methods: ['GET'])]
+    public function examsPast(): Response
+    {
+        return $this->examsList(true);
+    }
+
+    /** Shared by exams() and examsPast(). */
+    private function examsList(bool $past): Response
+    {
         if (!$this->config->examsEnabled()) {
             throw $this->createNotFoundException();
         }
 
         $timezone = $this->config->timezone();
+        $today = new \DateTimeImmutable('today', $timezone);
 
-        [$students, $cacheInfo] = $this->provider->fetchExams();
+        [$students, $cacheInfo] = $past ? $this->provider->fetchPastExams() : $this->provider->fetchExams();
         foreach ($students as $index => $student) {
+            $manual = array_values(array_filter(
+                $this->manualExams->forStudent($student['name'], $timezone),
+                static fn (Exam $exam): bool => $past ? $exam->date < $today : $exam->date >= $today,
+            ));
+            $exams = [...$student['exams'], ...$manual];
+            usort(
+                $exams,
+                static fn (Exam $a, Exam $b) => [$a->date, $a->start, $a->subject] <=> [$b->date, $b->start, $b->subject],
+            );
+            if ($past) {
+                $exams = array_reverse($exams);
+            }
+
             $students[$index]['accent'] = self::ACCENTS[$index % \count(self::ACCENTS)];
+            $students[$index]['exams_error'] = $student['error'];
+            $students[$index]['error'] = null;
             $students[$index]['exams'] = array_map(
                 fn (Exam $exam): array => [
                     'subject' => $exam->subject,
@@ -362,18 +403,172 @@ final class DashboardController extends AbstractController
                     'end' => $exam->end,
                     'teachers' => $exam->teachers,
                     'rooms' => $exam->rooms,
+                    'manual' => $exam->manual,
+                    'id' => $exam->id,
                 ],
-                $student['exams'],
+                $exams,
             );
         }
 
         return $this->render('dashboard.html.twig', [
-            'view' => 'exams',
+            'view' => $past ? 'exams_past' : 'exams',
             'students' => $students,
             'is_today' => true,
             'refresh_seconds' => $this->config->refreshSeconds(),
             'theme' => $this->config->theme(),
             ...$this->cacheStatus($cacheInfo, $timezone),
+            'homework_enabled' => $this->config->homeworkEnabled(),
+            'exams_enabled' => true,
+            'absences_enabled' => $this->config->absencesEnabled(),
+            'parents_day_enabled' => $this->config->parentsDayEnabled(),
+            'admin_token' => $this->adminToken(),
+        ]);
+    }
+
+    /**
+     * Form for entering an exam by hand (see ManualExamStore). Not
+     * token-gated, same reasoning as ticking homework off: everyday use for
+     * anyone who can load the dashboard, purely local state.
+     */
+    #[Route('/exams/new', name: 'exam_new', methods: ['GET', 'POST'])]
+    public function examNew(Request $request): Response
+    {
+        return $this->examForm($request, null);
+    }
+
+    /**
+     * The same form for changing a hand-entered exam. WebUntis' own exams
+     * cannot be edited; an id that is not (or no longer) in the store 404s.
+     */
+    #[Route('/exams/{id}/edit', name: 'exam_edit', methods: ['GET', 'POST'], requirements: ['id' => '[0-9a-f]+'])]
+    public function examEdit(Request $request, string $id): Response
+    {
+        return $this->examForm($request, $id);
+    }
+
+    /** Deletes one hand-entered exam. WebUntis' own exams cannot be deleted. */
+    #[Route('/exams/{id}/delete', name: 'exam_delete', methods: ['POST'], requirements: ['id' => '[0-9a-f]+'])]
+    public function examDelete(string $id): Response
+    {
+        if (!$this->config->examsEnabled()) {
+            throw $this->createNotFoundException();
+        }
+
+        $entry = $this->manualExams->find($id);
+        $this->manualExams->remove($id);
+
+        return $this->redirectToRoute(null !== $entry ? $this->examListRoute($entry['date']) : 'exams');
+    }
+
+    /**
+     * The exams tab a hand-entered exam dated $date (Y-m-d) shows up on -
+     * where to return to after saving or deleting it.
+     */
+    private function examListRoute(string $date): string
+    {
+        $today = (new \DateTimeImmutable('today', $this->config->timezone()))->format('Y-m-d');
+
+        // Y-m-d compares correctly as a plain string.
+        return $date < $today ? 'exams_past' : 'exams';
+    }
+
+    /**
+     * Shared by examNew() ($id null) and examEdit().
+     * Past dates are accepted: a forgotten exam can be entered afterwards,
+     * and an already-written one corrected.
+     *
+     * The subject picklist is read live from WebUntis
+     * (TimetableProvider::fetchSubjects(), each student's own hide_subjects
+     * left out), the same way /admin/subjects builds its checklist. If that
+     * comes back empty for everyone - WebUntis down, say - the form falls
+     * back to a free-text subject field rather than being unusable. When
+     * editing, the entry's current subject is always kept in the list, so an
+     * exam whose subject WebUntis no longer lists does not silently change
+     * subject on save.
+     */
+    private function examForm(Request $request, ?string $id): Response
+    {
+        if (!$this->config->examsEnabled()) {
+            throw $this->createNotFoundException();
+        }
+
+        $existing = null;
+        if (null !== $id) {
+            $existing = $this->manualExams->find($id);
+            if (null === $existing) {
+                throw $this->createNotFoundException();
+            }
+        }
+
+        $timezone = $this->config->timezone();
+        $studentNames = array_map(
+            static fn (array $student): string => (string) $student['name'],
+            $this->config->students(),
+        );
+
+        $subjects = [];
+        foreach ($this->provider->fetchSubjects() as $entry) {
+            $hidden = $this->config->hiddenSubjects($entry['name']);
+            foreach ($entry['subjects'] as $subject) {
+                if (!\in_array($subject, $hidden, true)) {
+                    $subjects[$subject] = true;
+                }
+            }
+        }
+        if ([] !== $subjects && null !== $existing) {
+            $subjects[$existing['subject']] = true;
+        }
+        $subjects = array_map('strval', array_keys($subjects));
+        sort($subjects, \SORT_STRING | \SORT_FLAG_CASE);
+
+        $values = null !== $existing
+            ? ['student' => $existing['student'], 'subject' => $existing['subject'], 'topic' => $existing['topic'], 'date' => $existing['date']]
+            : ['student' => $studentNames[0] ?? '', 'subject' => '', 'topic' => '', 'date' => ''];
+        $error = null;
+
+        if ($request->isMethod('POST')) {
+            $values = [
+                'student' => trim((string) $request->request->get('student', '')),
+                'subject' => trim((string) $request->request->get('subject', '')),
+                'topic' => trim((string) $request->request->get('topic', '')),
+                'date' => trim((string) $request->request->get('date', '')),
+            ];
+            $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $values['date'], $timezone);
+
+            if (!\in_array($values['student'], $studentNames, true)) {
+                $error = 'exams.error_student';
+            } elseif ('' === $values['subject'] || mb_strlen($values['subject']) > 100) {
+                $error = 'exams.error_subject';
+            } elseif (false === $date || $date->format('Y-m-d') !== $values['date']) {
+                $error = 'exams.error_date';
+            } elseif (mb_strlen($values['topic']) > 1000) {
+                $error = 'exams.error_topic';
+            } else {
+                if (null === $id) {
+                    $this->manualExams->add($values['student'], $values['subject'], $values['topic'], $date);
+                } else {
+                    $this->manualExams->update($id, $values['student'], $values['subject'], $values['topic'], $date);
+                }
+
+                return $this->redirectToRoute($this->examListRoute($values['date']));
+            }
+        }
+
+        return $this->render('dashboard.html.twig', [
+            'view' => null === $id ? 'exam_new' : 'exam_edit',
+            'form_action' => null === $id ? $this->generateUrl('exam_new') : $this->generateUrl('exam_edit', ['id' => $id]),
+            'students' => [],
+            'student_names' => $studentNames,
+            'subjects' => $subjects,
+            'values' => $values,
+            'form_error' => $error,
+            'is_today' => true,
+            'refresh_seconds' => 0,
+            'theme' => $this->config->theme(),
+            // The subject list above was just fetched live, never cached.
+            'updated_at' => (new \DateTimeImmutable('now', $timezone))->format('H:i'),
+            'from_cache' => false,
+            'cache_minutes_left' => 0,
             'homework_enabled' => $this->config->homeworkEnabled(),
             'exams_enabled' => true,
             'absences_enabled' => $this->config->absencesEnabled(),
