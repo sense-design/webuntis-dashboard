@@ -125,6 +125,12 @@ for the app itself (bare metal, per `docs/nginx.conf.example`, or the one-image
   the subject-name timetable lookup and skips the latter when there are no
   exams - over a school-year window that lookup is big, and a school that
   403s the module would otherwise pay for it on every fetch.
+  The day and week views mark the lesson an exam is written in (a
+  "Prüfung" badge, plus name/topic in the day view) from the same two
+  sources (`DashboardController::examsByDay()`/`withExams()`), matched on
+  subject name alone since manual entries carry no time. A failed WebUntis
+  exams lookup is dropped silently there - the manual entries still mark
+  their lessons - and nothing is fetched while `features.exams` is off.
 - "Refresh now" in the footer (`POST /refresh`,
   `DashboardController::refresh()`) clears the whole cache pool, not just
   the current view's key, so no other view keeps showing the stale state the

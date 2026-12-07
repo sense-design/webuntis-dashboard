@@ -444,6 +444,9 @@
                                                 <span class="week__lesson-time">{{ lesson.start }}</span>
                                                 <span class="week__lesson-subject">
                                                     {{ lesson.subject }}
+                                                    {% if entry.exam %}
+                                                        <span class="week__lesson-exam">{{ t('lesson.exam') }}</span>
+                                                    {% endif %}
                                                     {% if lesson.isCancelled %}
                                                         <span class="week__lesson-flag">({{ t('lesson.cancelled') }})</span>
                                                     {% elseif lesson.isSubstituted %}
@@ -479,6 +482,7 @@
                                     <div class="lesson__body">
                                         <h3 class="lesson__subject">
                                             {{ lesson.subject }}
+                                            {% if entry.exam %}<span class="lesson__exam">{{ t('lesson.exam') }}</span>{% endif %}
                                             {% if entry.current %}<span class="lesson__now">{{ t('lesson.now') }}</span>{% endif %}
                                         </h3>
 
@@ -505,6 +509,12 @@
                                             {% endif %}
                                         {% endif %}
 
+                                        {% if entry.exam %}
+                                            {% set examDetail = [entry.exam.name, entry.exam.text]|filter(v => v is not empty)|join(' – ') %}
+                                            {% if examDetail is not empty %}
+                                                <p class="lesson__exam-detail">{{ examDetail }}</p>
+                                            {% endif %}
+                                        {% endif %}
                                         {% for note in lesson.notes %}
                                             <p class="lesson__note">{{ note }}</p>
                                         {% endfor %}

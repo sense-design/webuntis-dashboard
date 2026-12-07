@@ -296,6 +296,33 @@ body {
     letter-spacing: 0.04em;
 }
 
+/* Exam in this lesson --------------------------------------------------- */
+
+.lesson__exam,
+.week__lesson-exam {
+    flex: none;
+    padding: 0 0.45rem;
+    border: 1px solid var(--alert);
+    border-radius: 999px;
+    color: var(--alert);
+    font-size: 0.6875rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    vertical-align: 0.1em;
+}
+
+.week__lesson-exam {
+    font-size: 0.625rem;
+}
+
+.lesson__exam-detail {
+    margin: 0.3rem 0 0;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--alert);
+}
+
 .gap--now {
     color: var(--accent);
     font-weight: 600;

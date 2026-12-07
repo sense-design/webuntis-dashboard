@@ -68,12 +68,13 @@ final class DashboardController extends AbstractController
         $now = $isToday ? (new \DateTimeImmutable('now', $timezone))->format('H:i') : null;
 
         [$students, $cacheInfo] = $this->provider->fetchDay($day);
+        $exams = $this->examsByDay($day, $day);
+        $dayKey = $day->format('Y-m-d');
         foreach ($students as $index => $student) {
             $students[$index]['accent'] = self::ACCENTS[$index % \count(self::ACCENTS)];
-            $students[$index]['entries'] = $this->withFreePeriods(
-                $student['lessons'],
-                $this->config->freePeriodsEnabled(),
-                $now,
+            $students[$index]['entries'] = $this->withExams(
+                $this->withFreePeriods($student['lessons'], $this->config->freePeriodsEnabled(), $now),
+                $exams[$student['name']][$dayKey] ?? [],
             );
         }
 
@@ -149,13 +150,17 @@ final class DashboardController extends AbstractController
         }
 
         [$students, $cacheInfo] = $this->provider->fetchWeek($monday);
+        $exams = $this->examsByDay($monday, $monday->modify('+4 days'));
         foreach ($students as $index => $student) {
             $students[$index]['accent'] = self::ACCENTS[$index % \count(self::ACCENTS)];
 
             $byDate = [];
             foreach ($days as $day) {
                 $lessons = $student['days'][$day['date']] ?? [];
-                $byDate[$day['date']] = $this->withCurrentFlag($lessons, $day['is_today'] ? $now : null);
+                $byDate[$day['date']] = $this->withExams(
+                    $this->withCurrentFlag($lessons, $day['is_today'] ? $now : null),
+                    $exams[$student['name']][$day['date']] ?? [],
+                );
             }
             $students[$index]['by_date'] = $byDate;
         }
@@ -903,6 +908,103 @@ final class DashboardController extends AbstractController
             ],
             $lessons,
         );
+    }
+
+    /**
+     * Every exam between $from and $to (inclusive), grouped by student name
+     * and then by date ('Y-m-d') - what the day and week views use to mark
+     * the lesson an exam is written in. Same two sources as the exams view,
+     * merged the same way: WebUntis (fetchExams() for today onwards,
+     * fetchPastExams() only when the range reaches back before today, both
+     * cached already) plus the hand-entered ones from ManualExamStore. A
+     * failed WebUntis lookup (the school may 403 /api/exams for good) is
+     * dropped silently here: the timetable is what this page is about, and
+     * the manual entries still mark their lessons without it. Empty while
+     * `features.exams` is off, so nothing is fetched then.
+     *
+     * @return array<string, array<string, list<Exam>>>
+     */
+    private function examsByDay(\DateTimeImmutable $from, \DateTimeImmutable $to): array
+    {
+        if (!$this->config->examsEnabled()) {
+            return [];
+        }
+
+        $timezone = $this->config->timezone();
+        $today = new \DateTimeImmutable('today', $timezone);
+        $fromKey = $from->format('Y-m-d');
+        $toKey = $to->format('Y-m-d');
+
+        /** @var array<string, list<Exam>> $byStudent */
+        $byStudent = [];
+        $sources = [];
+        if ($to >= $today) {
+            $sources[] = $this->provider->fetchExams()[0];
+        }
+        if ($from < $today) {
+            $sources[] = $this->provider->fetchPastExams()[0];
+        }
+        foreach ($sources as $students) {
+            foreach ($students as $student) {
+                if (null === $student['error']) {
+                    $byStudent[$student['name']] = [...$byStudent[$student['name']] ?? [], ...$student['exams']];
+                }
+            }
+        }
+        foreach ($this->config->students() as $student) {
+            $byStudent[$student['name']] = [
+                ...$byStudent[$student['name']] ?? [],
+                ...$this->manualExams->forStudent($student['name'], $timezone),
+            ];
+        }
+
+        $grouped = [];
+        foreach ($byStudent as $name => $exams) {
+            foreach ($exams as $exam) {
+                $date = $exam->date->format('Y-m-d');
+                if ($date >= $fromKey && $date <= $toKey) {
+                    $grouped[$name][$date][] = $exam;
+                }
+            }
+        }
+
+        return $grouped;
+    }
+
+    /**
+     * Adds an `exam` key to every timetable entry: the exam written in that
+     * lesson, or null. Matched on the subject name alone - manual entries
+     * carry no time, and both sources name the subject the same way the
+     * timetable does (longname, falling back to the short code), so every
+     * lesson of that subject on the exam's day is marked. When several
+     * exams match, one with a name or topic wins over a bare one.
+     *
+     * @template T of array
+     *
+     * @param list<T>    $entries
+     * @param list<Exam> $exams
+     *
+     * @return list<T&array{exam: ?Exam}>
+     */
+    private function withExams(array $entries, array $exams): array
+    {
+        $bySubject = [];
+        foreach ($exams as $exam) {
+            $key = mb_strtolower(trim($exam->subject));
+            $current = $bySubject[$key] ?? null;
+            if (null === $current || ('' === $current->name.$current->text && '' !== $exam->name.$exam->text)) {
+                $bySubject[$key] = $exam;
+            }
+        }
+
+        foreach ($entries as $index => $entry) {
+            $lesson = $entry['lesson'] ?? null;
+            $entries[$index]['exam'] = $lesson instanceof Lesson
+                ? ($bySubject[mb_strtolower(trim($lesson->subject))] ?? null)
+                : null;
+        }
+
+        return $entries;
     }
 
     private function toMinutes(string $time): int
