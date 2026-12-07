@@ -20,6 +20,10 @@ status:
     exam_many: '{count} exams are coming up.'
     exam_today_one: 'One exam today.'
     exam_today_many: '{count} exams today.'
+    exam_this_week_one: 'One exam this week.'
+    exam_this_week_many: '{count} exams this week.'
+    exam_week_one: 'One exam in week {number}.'
+    exam_week_many: '{count} exams in week {number}.'
 
 student:
     error: 'No timetable available. {message}'

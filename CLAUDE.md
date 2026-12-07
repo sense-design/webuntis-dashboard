@@ -128,9 +128,10 @@ for the app itself (bare metal, per `docs/nginx.conf.example`, or the one-image
   The day and week views mark the lesson an exam is written in (a
   "Prüfung" badge, plus name/topic in the day view) from the same two
   sources (`DashboardController::examsByDay()`/`withExams()`), matched on
-  subject name alone since manual entries carry no time; the day view's
-  header also counts them under the "N lessons differ" line (one per
-  student and subject, so an exam in both sources counts once). A failed WebUntis
+  subject name alone since manual entries carry no time; both headers also
+  count them (`countExams()`: one per student, date and subject, so an exam
+  in both sources counts once) - the day view under the "N lessons differ"
+  line, the week view below its pager, only when there is at least one. A failed WebUntis
   exams lookup is dropped silently there - the manual entries still mark
   their lessons - and nothing is fetched while `features.exams` is off.
 - "Refresh now" in the footer (`POST /refresh`,

@@ -173,6 +173,11 @@
                     <span class="pager__arrow" aria-hidden="true">&rarr;</span>
                 </a>
             </nav>
+
+            {% if exam_count > 0 %}
+                {% set examKey = 'status.' ~ (is_current_week ? 'exam_this_week_' : 'exam_week_') ~ (exam_count == 1 ? 'one' : 'many') %}
+                <p class="day__status day__status--alert">{{ t(examKey, {count: exam_count, number: week_number}) }}</p>
+            {% endif %}
         {% endif %}
     </header>
 

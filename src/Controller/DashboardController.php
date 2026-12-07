@@ -88,16 +88,6 @@ final class DashboardController extends AbstractController
             }
         }
 
-        // One per student and subject, so the same exam both in WebUntis
-        // and entered by hand is counted once.
-        $examCount = 0;
-        foreach ($exams as $byDate) {
-            $examCount += \count(array_unique(array_map(
-                static fn (Exam $exam): string => mb_strtolower(trim($exam->subject)),
-                $byDate[$dayKey] ?? [],
-            )));
-        }
-
         $previous = $this->adjacentSchoolDay($day, -1);
         $next = $this->adjacentSchoolDay($day, 1);
 
@@ -109,7 +99,7 @@ final class DashboardController extends AbstractController
             'previous_day' => ['day' => $previous->format('Y-m-d'), 'label' => $this->formatDayShort($previous)],
             'next_day' => ['day' => $next->format('Y-m-d'), 'label' => $this->formatDayShort($next)],
             'changes' => $changes,
-            'exam_count' => $examCount,
+            'exam_count' => $this->countExams($exams),
             'refresh_seconds' => $this->config->refreshSeconds(),
             'theme' => $this->config->theme(),
             ...$this->cacheStatus($cacheInfo, $timezone),
@@ -185,6 +175,8 @@ final class DashboardController extends AbstractController
             'days' => $days,
             'is_today' => true,
             'is_current_week' => $monday->format('Y-m-d') === $todayMonday->format('Y-m-d'),
+            'exam_count' => $this->countExams($exams),
+            'week_number' => (int) $monday->format('W'),
             'previous_week' => $previousMonday->format('Y-m-d'),
             'next_week' => $nextMonday->format('Y-m-d'),
             'previous_week_label' => $this->formatCalendarWeek($previousMonday),
@@ -980,6 +972,28 @@ final class DashboardController extends AbstractController
         }
 
         return $grouped;
+    }
+
+    /**
+     * How many exams examsByDay() found, for the header line of the day and
+     * week views. One per student, date and subject, so the same exam both
+     * in WebUntis and entered by hand is counted once.
+     *
+     * @param array<string, array<string, list<Exam>>> $exams
+     */
+    private function countExams(array $exams): int
+    {
+        $count = 0;
+        foreach ($exams as $byDate) {
+            foreach ($byDate as $dayExams) {
+                $count += \count(array_unique(array_map(
+                    static fn (Exam $exam): string => mb_strtolower(trim($exam->subject)),
+                    $dayExams,
+                )));
+            }
+        }
+
+        return $count;
     }
 
     /**
