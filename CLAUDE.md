@@ -125,6 +125,14 @@ for the app itself (bare metal, per `docs/nginx.conf.example`, or the one-image
   the subject-name timetable lookup and skips the latter when there are no
   exams - over a school-year window that lookup is big, and a school that
   403s the module would otherwise pay for it on every fetch.
+  `exam_source` (`both`/`webuntis`/`manual`, `/admin` or `untis.yaml`,
+  `ConfigLoader::webuntisExamsEnabled()`/`manualExamsEnabled()`) drops
+  either source everywhere exams are read - list, past tab, timetable
+  markers. `manual` means no `fetchExams()`/`fetchPastExams()` call at all,
+  so no 403 and no error note; `webuntis` 404s the add/edit/delete routes,
+  hides the "Eintragen" tab, and lets a fetch error replace the column like
+  any other view (there are no manual entries to keep visible). The `A`/`M`
+  badge only shows for `both`.
   The day and week views mark the lesson an exam is written in (a
   "Prüfung" badge, plus name/topic in the day view) from the same two
   sources (`DashboardController::examsByDay()`/`withExams()`), matched on

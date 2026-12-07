@@ -83,8 +83,8 @@ the token from the config to disable the route entirely.
 
 ### Changing settings without editing the config
 
-Language, light/dark appearance, cache/refresh timing and the optional
-features can all be changed from a small form at
+Language, light/dark appearance, cache/refresh timing, the optional
+features and where exams come from can all be changed from a small form at
 `/admin?token=<admin_token>`, set the same way as `setup_token` above. Which
 subjects each student has hidden lives on its own page, linked from there,
 at `/admin/subjects?token=<admin_token>` — kept apart from the general
@@ -201,6 +201,7 @@ error instead of a confusing 500 on every request.
 | `features.free_periods` | `true` | Free-period markers in the timetable |
 | `features.parents_day` | `true` | Parent-teacher day view and its header tab |
 | `features.notifications` | `true` | Push notifications on timetable changes (see below) |
+| `exam_source` | `both` | Where exams come from: `both`, `webuntis` or `manual` (see below) |
 
 Every feature defaults to on; set the ones you don't want under `features:` in
 `config/untis.yaml` (see `untis.yaml.dist`), or flip them from `/admin` (see
@@ -260,6 +261,13 @@ note above the column instead of replacing it. Hand-entered exams are stored
 in `var/manual-exams.yaml`, never sent to WebUntis, and can be edited
 (`/exams/<id>/edit`, the same form) or deleted from the list. A past date is
 accepted, so a forgotten exam can be entered afterwards.
+
+`exam_source` (in `untis.yaml` or on `/admin`) picks which of the two
+sources is used, everywhere exams show up - the list, the past tab and the
+markers in the timetable: `both` (the default), `webuntis` (no "Add" tab, no
+badges, and a WebUntis error replaces the column as in any other view) or
+`manual` (WebUntis is never asked for exams at all - the setting for a
+school that answers `403` anyway; no badges, no error note).
 
 `/exams/past` (the "Past" tab) lists exams already written, most recent
 first: this school year's from WebUntis (from the school year's own start

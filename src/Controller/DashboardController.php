@@ -382,9 +382,21 @@ final class DashboardController extends AbstractController
         $timezone = $this->config->timezone();
         $today = new \DateTimeImmutable('today', $timezone);
 
-        [$students, $cacheInfo] = $past ? $this->provider->fetchPastExams() : $this->provider->fetchExams();
+        if ($this->config->webuntisExamsEnabled()) {
+            [$students, $cacheInfo] = $past ? $this->provider->fetchPastExams() : $this->provider->fetchExams();
+        } else {
+            // `exam_source: manual` - WebUntis is not asked at all, so there
+            // is no fetch error to show either; the footer's "fetched at"
+            // is simply now, since the store is read fresh on every request.
+            $students = array_map(
+                static fn (array $student): array => ['name' => (string) $student['name'], 'exams' => [], 'error' => null],
+                $this->config->students(),
+            );
+            $now = new \DateTimeImmutable('now', $timezone);
+            $cacheInfo = new CacheInfo($now, $now, false);
+        }
         foreach ($students as $index => $student) {
-            $manual = array_values(array_filter(
+            $manual = !$this->config->manualExamsEnabled() ? [] : array_values(array_filter(
                 $this->manualExams->forStudent($student['name'], $timezone),
                 static fn (Exam $exam): bool => $past ? $exam->date < $today : $exam->date >= $today,
             ));
@@ -398,8 +410,15 @@ final class DashboardController extends AbstractController
             }
 
             $students[$index]['accent'] = self::ACCENTS[$index % \count(self::ACCENTS)];
-            $students[$index]['exams_error'] = $student['error'];
-            $students[$index]['error'] = null;
+            // With manual entries in play, a WebUntis error only gets a quiet
+            // note above them; without (`exam_source: webuntis`) there is
+            // nothing else to show, so it replaces the column as anywhere else.
+            if ($this->config->manualExamsEnabled()) {
+                $students[$index]['exams_error'] = $student['error'];
+                $students[$index]['error'] = null;
+            } else {
+                $students[$index]['exams_error'] = null;
+            }
             $students[$index]['exams'] = array_map(
                 fn (Exam $exam): array => [
                     'subject' => $exam->subject,
@@ -421,6 +440,8 @@ final class DashboardController extends AbstractController
         return $this->render('dashboard.html.twig', [
             'view' => $past ? 'exams_past' : 'exams',
             'students' => $students,
+            'manual_exams_enabled' => $this->config->manualExamsEnabled(),
+            'exam_source_badges' => 'both' === $this->config->examSource(),
             'is_today' => true,
             'refresh_seconds' => $this->config->refreshSeconds(),
             'theme' => $this->config->theme(),
@@ -458,7 +479,7 @@ final class DashboardController extends AbstractController
     #[Route('/exams/{id}/delete', name: 'exam_delete', methods: ['POST'], requirements: ['id' => '[0-9a-f]+'])]
     public function examDelete(string $id): Response
     {
-        if (!$this->config->examsEnabled()) {
+        if (!$this->config->examsEnabled() || !$this->config->manualExamsEnabled()) {
             throw $this->createNotFoundException();
         }
 
@@ -496,7 +517,7 @@ final class DashboardController extends AbstractController
      */
     private function examForm(Request $request, ?string $id): Response
     {
-        if (!$this->config->examsEnabled()) {
+        if (!$this->config->examsEnabled() || !$this->config->manualExamsEnabled()) {
             throw $this->createNotFoundException();
         }
 
@@ -567,6 +588,7 @@ final class DashboardController extends AbstractController
             'form_action' => null === $id ? $this->generateUrl('exam_new') : $this->generateUrl('exam_edit', ['id' => $id]),
             'students' => [],
             'student_names' => $studentNames,
+            'manual_exams_enabled' => true,
             'subjects' => $subjects,
             'values' => $values,
             'form_error' => $error,
@@ -923,7 +945,8 @@ final class DashboardController extends AbstractController
      * failed WebUntis lookup (the school may 403 /api/exams for good) is
      * dropped silently here: the timetable is what this page is about, and
      * the manual entries still mark their lessons without it. Empty while
-     * `features.exams` is off, so nothing is fetched then.
+     * `features.exams` is off, so nothing is fetched then; `exam_source`
+     * drops either source the same way the exams view does.
      *
      * @return array<string, array<string, list<Exam>>>
      */
@@ -941,10 +964,10 @@ final class DashboardController extends AbstractController
         /** @var array<string, list<Exam>> $byStudent */
         $byStudent = [];
         $sources = [];
-        if ($to >= $today) {
+        if ($this->config->webuntisExamsEnabled() && $to >= $today) {
             $sources[] = $this->provider->fetchExams()[0];
         }
-        if ($from < $today) {
+        if ($this->config->webuntisExamsEnabled() && $from < $today) {
             $sources[] = $this->provider->fetchPastExams()[0];
         }
         foreach ($sources as $students) {
@@ -954,7 +977,7 @@ final class DashboardController extends AbstractController
                 }
             }
         }
-        foreach ($this->config->students() as $student) {
+        foreach ($this->config->manualExamsEnabled() ? $this->config->students() : [] as $student) {
             $byStudent[$student['name']] = [
                 ...$byStudent[$student['name']] ?? [],
                 ...$this->manualExams->forStudent($student['name'], $timezone),

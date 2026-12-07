@@ -91,6 +91,16 @@
                 </label>
             </fieldset>
 
+            <div class="admin__field">
+                <label for="exam_source">{{ t('admin.exam_source') }}</label>
+                <select id="exam_source" name="exam_source">
+                    {% for value in exam_sources %}
+                        <option value="{{ value }}"{{ settings.exam_source == value ? ' selected' : '' }}>{{ t('admin.exam_source_' ~ value) }}</option>
+                    {% endfor %}
+                </select>
+                <p class="admin__hint">{{ t('admin.exam_source_hint') }}</p>
+            </div>
+
             <div class="admin__actions">
                 <button type="submit">{{ t('admin.save') }}</button>
                 <a class="admin__back" href="{{ path('dashboard') }}">{{ t('admin.back') }}</a>

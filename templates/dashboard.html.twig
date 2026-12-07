@@ -127,9 +127,11 @@
                 <a class="subviews__link{{ view == 'exams_past' ? ' subviews__link--active' : '' }}"
                    href="{{ path('exams_past') }}"
                    {%- if view == 'exams_past' %} aria-current="page"{% endif %}>{{ t('exams.past_tab') }}</a>
-                <a class="subviews__link{{ view == 'exam_new' ? ' subviews__link--active' : '' }}"
-                   href="{{ path('exam_new') }}"
-                   {%- if view == 'exam_new' %} aria-current="page"{% endif %}>{{ t('exams.new_tab') }}</a>
+                {% if manual_exams_enabled %}
+                    <a class="subviews__link{{ view == 'exam_new' ? ' subviews__link--active' : '' }}"
+                       href="{{ path('exam_new') }}"
+                       {%- if view == 'exam_new' %} aria-current="page"{% endif %}>{{ t('exams.new_tab') }}</a>
+                {% endif %}
             </nav>
         {% endif %}
 
@@ -358,7 +360,7 @@
                                     <div class="exam__head">
                                         <span class="exam__subject">
                                             {{- exam.subject -}}
-                                            <abbr class="exam__source" title="{{ exam.manual ? t('exams.source_manual') : t('exams.source_teacher') }}">{{ exam.manual ? t('exams.source_manual_short') : t('exams.source_teacher_short') }}</abbr>
+                                            {% if exam_source_badges %}<abbr class="exam__source" title="{{ exam.manual ? t('exams.source_manual') : t('exams.source_teacher') }}">{{ exam.manual ? t('exams.source_manual_short') : t('exams.source_teacher_short') }}</abbr>{% endif %}
                                         </span>
                                         <span class="exam__date">{{ t('exams.on', {date: exam.date}) }}</span>
                                     </div>

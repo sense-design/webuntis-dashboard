@@ -18,6 +18,9 @@ use Symfony\Component\Yaml\Yaml;
  */
 final class ConfigLoader
 {
+    /** Valid `exam_source` values; the first is the default. */
+    public const EXAM_SOURCES = ['both', 'webuntis', 'manual'];
+
     /** @var array<string, mixed>|null */
     private ?array $config = null;
 
@@ -151,6 +154,30 @@ final class ConfigLoader
         return (bool) ($this->settings()['features']['exams'] ?? $this->load()['features']['exams'] ?? true);
     }
 
+    /**
+     * Where the exams view and the exam markers in the timetable take their
+     * exams from: `both` (the default), `webuntis` (only what teachers
+     * entered there) or `manual` (only the hand-entered ones - for a school
+     * that denies /api/exams anyway, so WebUntis is not even asked). An
+     * unrecognised value falls back to `both`.
+     */
+    public function examSource(): string
+    {
+        $value = (string) ($this->settings()['exam_source'] ?? $this->load()['exam_source'] ?? self::EXAM_SOURCES[0]);
+
+        return \in_array($value, self::EXAM_SOURCES, true) ? $value : self::EXAM_SOURCES[0];
+    }
+
+    public function webuntisExamsEnabled(): bool
+    {
+        return 'manual' !== $this->examSource();
+    }
+
+    public function manualExamsEnabled(): bool
+    {
+        return 'webuntis' !== $this->examSource();
+    }
+
     public function freePeriodsEnabled(): bool
     {
         return (bool) ($this->settings()['features']['free_periods'] ?? $this->load()['features']['free_periods'] ?? true);
@@ -225,7 +252,7 @@ final class ConfigLoader
      * on the `/admin` form: saved overrides where they exist, the matching
      * untis.yaml value or built-in default otherwise.
      *
-     * @return array{locale: string, theme: string, cache_ttl: int, refresh_seconds: int, features: array{homework: bool, exams: bool, free_periods: bool, absences: bool, parents_day: bool, notifications: bool}}
+     * @return array{locale: string, theme: string, cache_ttl: int, refresh_seconds: int, features: array{homework: bool, exams: bool, free_periods: bool, absences: bool, parents_day: bool, notifications: bool}, exam_source: string}
      */
     public function currentSettings(): array
     {
@@ -242,6 +269,7 @@ final class ConfigLoader
                 'parents_day' => $this->parentsDayEnabled(),
                 'notifications' => $this->notificationsEnabled(),
             ],
+            'exam_source' => $this->examSource(),
         ];
     }
 

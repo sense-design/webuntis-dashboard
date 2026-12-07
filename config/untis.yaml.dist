@@ -38,6 +38,12 @@ refresh_seconds: 600
 #     parents_day: false
 #     notifications: false
 
+# Where exams come from: both (default; teacher-entered ones from WebUntis
+# plus the ones entered by hand on /exams/new), webuntis or manual. Use
+# manual when the school denies the exams module (403) - WebUntis is then
+# not asked for exams at all. Overridable at runtime from /admin.
+# exam_source: manual
+
 # Token that unlocks the /setup/<account-id> helper: call it as
 # /setup/<account-id>?token=<this value>. Without a match the route 404s.
 # Generate one with: openssl rand -hex 16

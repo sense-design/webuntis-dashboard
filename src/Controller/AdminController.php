@@ -17,8 +17,8 @@ use Symfony\Component\Routing\Attribute\Route;
  * Two small maintenance pages for options that are safe to change without
  * editing untis.yaml by hand: this controller never touches accounts,
  * students or any other credential in untis.yaml - those stay a manual
- * edit. `/admin` covers language, appearance, cache/refresh timing and the
- * optional features; `/admin/subjects` - a separate page on purpose, kept
+ * edit. `/admin` covers language, appearance, cache/refresh timing, the
+ * optional features and where exams come from; `/admin/subjects` - a separate page on purpose, kept
  * out of the general settings form - covers which subjects each student
  * has hidden.
  *
@@ -56,6 +56,7 @@ final class AdminController extends AbstractController
             'settings' => $this->config->currentSettings(),
             'locales' => Translator::SUPPORTED,
             'themes' => self::THEMES,
+            'exam_sources' => ConfigLoader::EXAM_SOURCES,
             'token' => $given,
             'saved' => '1' === $request->query->get('saved'),
         ]);
@@ -68,12 +69,13 @@ final class AdminController extends AbstractController
      * `hide_subjects` is untouched by this form - see subjects() - so it is
      * carried forward as-is rather than defaulting back to untis.yaml.
      *
-     * @return array{locale: string, theme: string, cache_ttl: int, refresh_seconds: int, features: array{homework: bool, exams: bool, free_periods: bool, absences: bool, parents_day: bool, notifications: bool}, hide_subjects: array<string, list<string>>}
+     * @return array{locale: string, theme: string, cache_ttl: int, refresh_seconds: int, features: array{homework: bool, exams: bool, free_periods: bool, absences: bool, parents_day: bool, notifications: bool}, exam_source: string, hide_subjects: array<string, list<string>>}
      */
     private function readSubmittedSettings(Request $request): array
     {
         $locale = (string) $request->request->get('locale', '');
         $theme = (string) $request->request->get('theme', '');
+        $examSource = (string) $request->request->get('exam_source', '');
 
         return [
             'locale' => \in_array($locale, Translator::SUPPORTED, true) ? $locale : $this->config->locale(),
@@ -88,6 +90,7 @@ final class AdminController extends AbstractController
                 'parents_day' => $request->request->getBoolean('feature_parents_day'),
                 'notifications' => $request->request->getBoolean('feature_notifications'),
             ],
+            'exam_source' => \in_array($examSource, ConfigLoader::EXAM_SOURCES, true) ? $examSource : $this->config->examSource(),
             'hide_subjects' => $this->config->allHiddenSubjects(),
         ];
     }
