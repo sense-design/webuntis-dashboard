@@ -154,6 +154,12 @@
                     {{ t('status.none') }}
                 {% endif %}
             </p>
+            {% if exam_count > 0 %}
+                <p class="day__status day__status--alert day__status--exams">
+                    {% set examKey = 'status.' ~ (is_today ? 'exam_today_' : 'exam_') ~ (exam_count == 1 ? 'one' : 'many') %}
+                    {{ t(examKey, {count: exam_count}) }}
+                </p>
+            {% endif %}
         {% endif %}
 
         {% if view == 'week' %}

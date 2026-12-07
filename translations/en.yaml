@@ -16,6 +16,10 @@ status:
     none: 'Everything is on schedule.'
     one: 'One lesson differs from the plan.'
     many: '{count} lessons differ from the plan.'
+    exam_one: 'One exam is coming up.'
+    exam_many: '{count} exams are coming up.'
+    exam_today_one: 'One exam today.'
+    exam_today_many: '{count} exams today.'
 
 student:
     error: 'No timetable available. {message}'

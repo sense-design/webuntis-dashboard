@@ -97,6 +97,10 @@ body {
     font-weight: 550;
 }
 
+.day__status--exams {
+    margin-top: 0.25rem;
+}
+
 /* Homework/done toggle, a lighter sub-navigation below the main tabs
    (.views). A segmented-control look keeps it visually subordinate rather
    than competing with them, and reads as a toggle rather than a plain link. */

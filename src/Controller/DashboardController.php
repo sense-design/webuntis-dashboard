@@ -88,6 +88,16 @@ final class DashboardController extends AbstractController
             }
         }
 
+        // One per student and subject, so the same exam both in WebUntis
+        // and entered by hand is counted once.
+        $examCount = 0;
+        foreach ($exams as $byDate) {
+            $examCount += \count(array_unique(array_map(
+                static fn (Exam $exam): string => mb_strtolower(trim($exam->subject)),
+                $byDate[$dayKey] ?? [],
+            )));
+        }
+
         $previous = $this->adjacentSchoolDay($day, -1);
         $next = $this->adjacentSchoolDay($day, 1);
 
@@ -99,6 +109,7 @@ final class DashboardController extends AbstractController
             'previous_day' => ['day' => $previous->format('Y-m-d'), 'label' => $this->formatDayShort($previous)],
             'next_day' => ['day' => $next->format('Y-m-d'), 'label' => $this->formatDayShort($next)],
             'changes' => $changes,
+            'exam_count' => $examCount,
             'refresh_seconds' => $this->config->refreshSeconds(),
             'theme' => $this->config->theme(),
             ...$this->cacheStatus($cacheInfo, $timezone),

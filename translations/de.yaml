@@ -16,6 +16,10 @@ status:
     none: 'Alles läuft nach Plan.'
     one: 'Eine Stunde weicht vom Plan ab.'
     many: '{count} Stunden weichen vom Plan ab.'
+    exam_one: 'Eine Prüfung steht an.'
+    exam_many: '{count} Prüfungen stehen an.'
+    exam_today_one: 'Heute steht eine Prüfung an.'
+    exam_today_many: 'Heute stehen {count} Prüfungen an.'
 
 student:
     error: 'Kein Plan abrufbar. {message}'
