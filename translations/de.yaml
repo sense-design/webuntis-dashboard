@@ -31,6 +31,14 @@ student:
 
 holiday: 'Ferien'
 
+hours:
+    normal: 'Unterricht {start}–{end}'
+    changed: 'Unterricht {start}–{end}, laut Plan {planned_start}–{planned_end}'
+    none: 'Der gesamte Unterricht fällt aus.'
+    short_normal: '{start}–{end}'
+    short_changed: '{start}–{end} statt {planned_start}–{planned_end}'
+    short_none: 'alles fällt aus'
+
 lesson:
     cancelled: 'fällt aus'
     substitution: 'Vertretung'
@@ -39,6 +47,7 @@ lesson:
     now: 'Jetzt'
     exam: 'Prüfung'
     free: 'Freistunde, nächste Stunde um {time}'
+    instead_of: 'statt {subjects}'
 
 homework:
     title: 'Hausaufgaben'

@@ -31,6 +31,14 @@ student:
 
 holiday: 'School holiday'
 
+hours:
+    normal: 'Lessons {start}–{end}'
+    changed: 'Lessons {start}–{end}, planned {planned_start}–{planned_end}'
+    none: 'All lessons are cancelled.'
+    short_normal: '{start}–{end}'
+    short_changed: '{start}–{end} instead of {planned_start}–{planned_end}'
+    short_none: 'all cancelled'
+
 lesson:
     cancelled: 'cancelled'
     substitution: 'Substitution'
@@ -39,6 +47,7 @@ lesson:
     now: 'Now'
     exam: 'Exam'
     free: 'Free period, next lesson at {time}'
+    instead_of: 'instead of {subjects}'
 
 homework:
     title: 'Homework'

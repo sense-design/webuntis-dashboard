@@ -294,6 +294,9 @@
         {% for student in students %}
             <section class="student" style="--accent: {{ student.accent }}">
                 <h2>{{ student.name }}</h2>
+                {% if view == 'timetable' and not student.error and student.hours %}
+                    {{ _self.school_hours(student.hours, 'student__hours') }}
+                {% endif %}
 
                 {% if student.error %}
                     <p class="problem">
@@ -442,7 +445,12 @@
                     <div class="week">
                         {% for day in days %}
                             <div class="week__day">
-                                <h3 class="week__day-label">{{ day.label }}</h3>
+                                <div class="week__day-head">
+                                    <h3 class="week__day-label">{{ day.label }}</h3>
+                                    {% if student.hours_by_date[day.date] %}
+                                        {{ _self.school_hours(student.hours_by_date[day.date], 'week__day-hours') }}
+                                    {% endif %}
+                                </div>
                                 {% set dayLessons = student.by_date[day.date] %}
                                 {% set holiday = student.holidays[day.date] ?? null %}
                                 {% if dayLessons is empty and holiday is not null %}
@@ -464,6 +472,9 @@
                                                         <span class="week__lesson-flag">({{ t('lesson.cancelled') }})</span>
                                                     {% elseif lesson.isSubstituted %}
                                                         <span class="week__lesson-flag">({{ t('lesson.substitution') }})</span>
+                                                    {% endif %}
+                                                    {% if entry.replaces is not empty %}
+                                                        <span class="week__lesson-replaces">{{ t('lesson.instead_of', {subjects: entry.replaces|join(', ')}) }}</span>
                                                     {% endif %}
                                                 </span>
                                                 {% if lesson.rooms is not empty %}
@@ -487,7 +498,23 @@
                                 <li class="gap{{ entry.current ? ' gap--now' : '' }}">{{ t('lesson.free', {time: entry.until}) }}</li>
                             {% else %}
                                 {% set lesson = entry.lesson %}
-                                <li class="lesson{{ lesson.isCancelled ? ' lesson--cancelled' : '' }}{{ lesson.isSubstituted ? ' lesson--shifted' : '' }}{{ entry.current ? ' lesson--now' : '' }}">
+                                {% if lesson.isCancelled %}
+                                <li class="lesson lesson--cancelled">
+                                    <div class="lesson__time">
+                                        <span class="lesson__start">{{ lesson.start }}</span>
+                                    </div>
+                                    <div class="lesson__body">
+                                        <p class="lesson__cancelled">
+                                            <span class="lesson__subject">{{ lesson.subject }}</span>
+                                            <span class="lesson__flag">{{ t('lesson.cancelled') }}</span>
+                                        </p>
+                                        {% for note in lesson.notes %}
+                                            <p class="lesson__note">{{ note }}</p>
+                                        {% endfor %}
+                                    </div>
+                                </li>
+                                {% else %}
+                                <li class="lesson{{ lesson.isSubstituted ? ' lesson--shifted' : '' }}{{ entry.current ? ' lesson--now' : '' }}">
                                     <div class="lesson__time">
                                         <span class="lesson__start">{{ lesson.start }}</span>
                                         <span class="lesson__end">{{ lesson.end }}</span>
@@ -508,9 +535,7 @@
                                             {% endif %}
                                         </p>
 
-                                        {% if lesson.isCancelled %}
-                                            <p class="lesson__flag">{{ t('lesson.cancelled') }}</p>
-                                        {% elseif lesson.isSubstituted %}
+                                        {% if lesson.isSubstituted %}
                                             {% if lesson.replacedTeachers is not empty %}
                                                 <p class="lesson__flag">{{ t('lesson.substitution_for', {teachers: lesson.replacedTeachers|join(', ')}) }}</p>
                                             {% endif %}
@@ -520,6 +545,9 @@
                                             {% if lesson.replacedTeachers is empty and lesson.replacedRooms is empty %}
                                                 <p class="lesson__flag">{{ t('lesson.substitution') }}</p>
                                             {% endif %}
+                                        {% endif %}
+                                        {% if entry.replaces is not empty %}
+                                            <p class="lesson__replaces">{{ t('lesson.instead_of', {subjects: entry.replaces|join(', ')}) }}</p>
                                         {% endif %}
 
                                         {% if entry.exam %}
@@ -533,6 +561,7 @@
                                         {% endfor %}
                                     </div>
                                 </li>
+                                {% endif %}
                             {% endif %}
                         {% endfor %}
                     </ol>
@@ -616,4 +645,20 @@
         <span class="views__label">{{ t('nav.' ~ key) }}</span>
         <span class="views__label views__label--short">{{ t('nav_short.' ~ key) }}</span>
     </a>
+{%- endmacro %}
+
+{# When a student's day actually runs, from DashboardController::schoolHours(),
+   with the plan's hours next to it when lessons were dropped at either end.
+   The week view uses the short keys - no "Lessons" prefix in a day row. #}
+{% macro school_hours(hours, class) %}
+    {%- set prefix = class == 'student__hours' ? 'hours.' : 'hours.short_' -%}
+    <p class="{{ class }}{{ hours.changed ? ' ' ~ class ~ '--changed' : '' }}">
+        {%- if hours.start is null -%}
+            {{ t(prefix ~ 'none') }}
+        {%- elseif hours.changed -%}
+            {{ t(prefix ~ 'changed', {start: hours.start, end: hours.end, planned_start: hours.planned_start, planned_end: hours.planned_end}) }}
+        {%- else -%}
+            {{ t(prefix ~ 'normal', {start: hours.start, end: hours.end}) }}
+        {%- endif -%}
+    </p>
 {%- endmacro %}

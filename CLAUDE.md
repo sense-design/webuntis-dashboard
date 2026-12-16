@@ -241,6 +241,19 @@ for the app itself (bare metal, per `docs/nginx.conf.example`, or the one-image
   on the day heading itself - colouring the date text there tried that and
   turned out to be low-contrast and hard to read, so today's column in the
   week view looks like any other.
+- On a special-schedule day WebUntis sends the replacement blocks (subject
+  `Unterricht`, say 08:45-10:30) *next to* every original period they
+  replace, each of those flagged cancelled. `DashboardController::mergeReplacements()`
+  (used by both `withFreePeriods()` and `withCurrentFlag()`, so day and week
+  view alike) folds a cancelled lesson into the lesson that takes place and
+  fully covers its time, rendered as a "statt ..." line; only a cancelled
+  lesson with nothing (or only part of its time) in its place stays a card
+  of its own, a compact crossed-out line. Cancelled lessons never close a
+  free-period gap and are never the "current" lesson. `schoolHours()` gives
+  the line under each name (day) / next to each day label (week): first and
+  last lesson that takes place vs. first and last of any kind, highlighted
+  when lessons were dropped at either end. The header's "N lessons differ"
+  count is deliberately still per raw `Lesson`, merged or not.
 - A holiday day comes back from `getTimetable` as simply no rows, the same
   as any other empty day. The holiday itself is a separate jsonrpc.do
   method, `getHolidays` (school-wide, whole list, no date params), which

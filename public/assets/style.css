@@ -161,6 +161,21 @@ body {
     letter-spacing: -0.01em;
 }
 
+/* When the day actually runs, right under the name - the answer to "until
+   when is school today" without reading the whole list. */
+.student__hours {
+    margin: -0.5rem 0 1rem;
+    font-size: 0.9375rem;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+}
+
+.student__hours--changed {
+    color: var(--alert);
+    font-weight: 600;
+}
+
 /* Lessons -------------------------------------------------------------- */
 
 .lessons {
@@ -241,6 +256,14 @@ body {
     color: var(--shift);
 }
 
+/* The cancelled lessons a replacement block stands in for, folded into it
+   by DashboardController::mergeReplacements(). */
+.lesson__replaces {
+    margin: 0.15rem 0 0;
+    font-size: 0.9375rem;
+    color: var(--muted);
+}
+
 /* Free periods ----------------------------------------------------------- */
 
 .gap {
@@ -260,19 +283,39 @@ body {
 
 /* Cancelled and substituted -------------------------------------------- */
 
+/* A cancelled lesson with nothing in its place is one compact line: it only
+   has to say "free here", the lessons that do take place carry the detail. */
+.lesson--cancelled {
+    padding: 0.5rem 0;
+}
+
+.lesson--cancelled .lesson__start {
+    font-size: 0.9375rem;
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--muted);
+}
+
+.lesson__cancelled {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 0.6rem;
+    margin: 0;
+}
+
 .lesson--cancelled .lesson__subject {
+    display: inline;
+    font-size: 1rem;
     text-decoration: line-through;
     text-decoration-thickness: 2px;
     color: var(--muted);
     font-weight: 550;
 }
 
-.lesson--cancelled .lesson__time,
-.lesson--cancelled .lesson__meta {
-    color: var(--muted);
-}
-
 .lesson--cancelled .lesson__flag {
+    margin: 0;
+    font-size: 0.875rem;
     color: var(--alert);
 }
 
@@ -340,13 +383,35 @@ body {
     gap: 1rem;
 }
 
+.week__day-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 0.75rem;
+    margin-bottom: 0.35rem;
+}
+
 .week__day-label {
-    margin: 0 0 0.35rem;
+    margin: 0;
     font-size: 0.8125rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.03em;
     color: var(--muted);
+}
+
+.week__day-hours {
+    margin: 0;
+    font-size: 0.8125rem;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+}
+
+.week__day-hours--changed {
+    color: var(--alert);
+    font-weight: 600;
 }
 
 .week__empty {
@@ -396,6 +461,13 @@ body {
 .week__lesson-flag {
     font-weight: 500;
     color: var(--shift);
+}
+
+.week__lesson-replaces {
+    display: block;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--muted);
 }
 
 .week__lesson--cancelled .week__lesson-subject {

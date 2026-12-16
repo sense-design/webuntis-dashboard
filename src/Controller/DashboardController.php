@@ -76,6 +76,7 @@ final class DashboardController extends AbstractController
                 $this->withFreePeriods($student['lessons'], $this->config->freePeriodsEnabled(), $now),
                 $exams[$student['name']][$dayKey] ?? [],
             );
+            $students[$index]['hours'] = $this->schoolHours($student['lessons']);
         }
 
         $changes = 0;
@@ -156,14 +157,17 @@ final class DashboardController extends AbstractController
             $students[$index]['accent'] = self::ACCENTS[$index % \count(self::ACCENTS)];
 
             $byDate = [];
+            $hours = [];
             foreach ($days as $day) {
                 $lessons = $student['days'][$day['date']] ?? [];
                 $byDate[$day['date']] = $this->withExams(
                     $this->withCurrentFlag($lessons, $day['is_today'] ? $now : null),
                     $exams[$student['name']][$day['date']] ?? [],
                 );
+                $hours[$day['date']] = $this->schoolHours($lessons);
             }
             $students[$index]['by_date'] = $byDate;
+            $students[$index]['hours_by_date'] = $hours;
         }
 
         $previousMonday = $monday->modify('-7 days');
@@ -862,77 +866,191 @@ final class DashboardController extends AbstractController
     }
 
     /**
-     * A student's lessons with a free-period marker spliced in wherever two
-     * of them are at least FREE_PERIOD_MINUTES apart, so a schedule with a
+     * Folds every cancelled lesson that lies entirely inside a lesson that
+     * does take place (start and end both within it) into that lesson, as a
+     * `replaces` list of subject names. On a day with a special schedule
+     * WebUntis sends the replacement blocks ("Unterricht" 08:45-10:30) next
+     * to every original period they replace, each one flagged cancelled -
+     * listed side by side that is a wall of red that hides what is actually
+     * happening. A cancelled lesson only partly covered, or not covered at
+     * all, stays an item of its own: then the child really is free for at
+     * least part of it, and that must stay visible.
+     *
+     * @param list<Lesson> $lessons
+     *
+     * @return list<array{lesson: Lesson, replaces: list<string>}>
+     */
+    private function mergeReplacements(array $lessons): array
+    {
+        $items = [];
+        $covered = [];
+        foreach ($lessons as $index => $lesson) {
+            if ($lesson->isCancelled()) {
+                continue;
+            }
+            $items[$index] = ['lesson' => $lesson, 'replaces' => []];
+        }
+
+        foreach ($lessons as $index => $cancelled) {
+            if (!$cancelled->isCancelled()) {
+                continue;
+            }
+            foreach ($items as $itemIndex => $item) {
+                if ($this->toMinutes($item['lesson']->start) <= $this->toMinutes($cancelled->start)
+                    && $this->toMinutes($item['lesson']->end) >= $this->toMinutes($cancelled->end)) {
+                    if (!\in_array($cancelled->subject, $item['replaces'], true)) {
+                        $items[$itemIndex]['replaces'][] = $cancelled->subject;
+                    }
+                    $covered[$index] = true;
+                    break;
+                }
+            }
+        }
+
+        $result = [];
+        foreach ($lessons as $index => $lesson) {
+            if (isset($items[$index])) {
+                $result[] = $items[$index];
+            } elseif (!isset($covered[$index])) {
+                $result[] = ['lesson' => $lesson, 'replaces' => []];
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * When a student's day actually starts and ends - first and last lesson
+     * that is not cancelled - next to what the plan said (first and last
+     * lesson of any kind), so "school until 11:20 instead of 13:10" is one
+     * line rather than something to work out from a list of crossed-out
+     * lessons. Null for a day without lessons; `start`/`end` are null when
+     * every lesson is cancelled. A lesson added beyond the plan's last one
+     * cannot be told apart from a planned one (WebUntis marks both the
+     * same), so `changed` only catches lessons dropped at either end.
+     *
+     * @param list<Lesson> $lessons
+     *
+     * @return ?array{start: ?string, end: ?string, planned_start: string, planned_end: string, changed: bool}
+     */
+    private function schoolHours(array $lessons): ?array
+    {
+        if ([] === $lessons) {
+            return null;
+        }
+
+        $earliest = static fn (?string $a, string $b): string => null === $a || strcmp($b, $a) < 0 ? $b : $a;
+        $latest = static fn (?string $a, string $b): string => null === $a || strcmp($b, $a) > 0 ? $b : $a;
+
+        $start = $end = $plannedStart = $plannedEnd = null;
+        foreach ($lessons as $lesson) {
+            $plannedStart = $earliest($plannedStart, $lesson->start);
+            $plannedEnd = $latest($plannedEnd, $lesson->end);
+            if (!$lesson->isCancelled()) {
+                $start = $earliest($start, $lesson->start);
+                $end = $latest($end, $lesson->end);
+            }
+        }
+
+        return [
+            'start' => $start,
+            'end' => $end,
+            'planned_start' => $plannedStart,
+            'planned_end' => $plannedEnd,
+            'changed' => $start !== $plannedStart || $end !== $plannedEnd,
+        ];
+    }
+
+    /**
+     * A student's lessons, replacements merged (mergeReplacements()), with a
+     * free-period marker spliced in wherever two lessons that actually take
+     * place are at least FREE_PERIOD_MINUTES apart, so a schedule with a
      * gap in the middle reads as "next lesson at 09:50" rather than making
-     * the reader compare every end and start time themselves. Disabled via
-     * the `features.free_periods` config key, this just wraps the lessons
+     * the reader compare every end and start time themselves. Cancelled
+     * lessons do not close a gap - a cancelled third period is free time -
+     * so the marker goes right after the last lesson that does take place,
+     * followed by the crossed-out ones that explain it. Disabled via the
+     * `features.free_periods` config key, this just wraps the lessons
      * without looking for gaps.
      *
      * Each entry also carries whether it is the one happening right now
      * ($now, "H:i"), so the template can mark it - null when the day being
-     * shown is not today, since "now" has no meaning on another day. This
-     * only ever reflects the moment the page was rendered: the app has no
-     * client-side script to tick it forward, just the existing
-     * refresh_seconds auto-reload.
+     * shown is not today, since "now" has no meaning on another day. A
+     * cancelled lesson is never the current one. This only ever reflects
+     * the moment the page was rendered: the app has no client-side script
+     * to tick it forward, just the existing refresh_seconds auto-reload.
      *
      * @param list<Lesson> $lessons
      *
-     * @return list<array{type: string, lesson: ?Lesson, until: ?string, current: bool}>
+     * @return list<array{type: string, lesson: ?Lesson, replaces: list<string>, until: ?string, current: bool}>
      */
     private function withFreePeriods(array $lessons, bool $enabled, ?string $now): array
     {
         $nowMinutes = null !== $now ? $this->toMinutes($now) : null;
 
         $entries = [];
-        foreach ($lessons as $index => $lesson) {
-            if ($enabled && $index > 0) {
-                $gapStart = $this->toMinutes($lessons[$index - 1]->end);
-                $gapEnd = $this->toMinutes($lesson->start);
-                if ($gapEnd - $gapStart >= self::FREE_PERIOD_MINUTES) {
-                    $entries[] = [
+        $lastEnd = null;
+        $insertAt = 0;
+        foreach ($this->mergeReplacements($lessons) as $item) {
+            $lesson = $item['lesson'];
+            if (!$lesson->isCancelled()) {
+                $start = $this->toMinutes($lesson->start);
+                if ($enabled && null !== $lastEnd && $start - $lastEnd >= self::FREE_PERIOD_MINUTES) {
+                    array_splice($entries, $insertAt, 0, [[
                         'type' => 'gap',
                         'lesson' => null,
+                        'replaces' => [],
                         'until' => $lesson->start,
-                        'current' => null !== $nowMinutes && $nowMinutes >= $gapStart && $nowMinutes < $gapEnd,
-                    ];
+                        'current' => null !== $nowMinutes && $nowMinutes >= $lastEnd && $nowMinutes < $start,
+                    ]]);
                 }
             }
+
             $entries[] = [
                 'type' => 'lesson',
                 'lesson' => $lesson,
+                'replaces' => $item['replaces'],
                 'until' => null,
-                'current' => null !== $nowMinutes
-                    && $nowMinutes >= $this->toMinutes($lesson->start)
-                    && $nowMinutes < $this->toMinutes($lesson->end),
+                'current' => $this->isCurrent($lesson, $nowMinutes),
             ];
+
+            if (!$lesson->isCancelled()) {
+                $lastEnd = max($lastEnd ?? 0, $this->toMinutes($lesson->end));
+                $insertAt = \count($entries);
+            }
         }
 
         return $entries;
     }
 
     /**
-     * Same "is this the one happening right now" flag as withFreePeriods(),
-     * for the week view - which has no gap entries to weave in, so it needs
-     * none of that method's splicing.
+     * Same merging and "is this the one happening right now" flag as
+     * withFreePeriods(), for the week view - which has no gap entries to
+     * weave in, so it needs none of that method's splicing.
      *
      * @param list<Lesson> $lessons
      *
-     * @return list<array{lesson: Lesson, current: bool}>
+     * @return list<array{lesson: Lesson, replaces: list<string>, current: bool}>
      */
     private function withCurrentFlag(array $lessons, ?string $now): array
     {
         $nowMinutes = null !== $now ? $this->toMinutes($now) : null;
 
         return array_map(
-            fn (Lesson $lesson): array => [
-                'lesson' => $lesson,
-                'current' => null !== $nowMinutes
-                    && $nowMinutes >= $this->toMinutes($lesson->start)
-                    && $nowMinutes < $this->toMinutes($lesson->end),
+            fn (array $item): array => [
+                ...$item,
+                'current' => $this->isCurrent($item['lesson'], $nowMinutes),
             ],
-            $lessons,
+            $this->mergeReplacements($lessons),
         );
+    }
+
+    private function isCurrent(Lesson $lesson, ?int $nowMinutes): bool
+    {
+        return null !== $nowMinutes
+            && !$lesson->isCancelled()
+            && $nowMinutes >= $this->toMinutes($lesson->start)
+            && $nowMinutes < $this->toMinutes($lesson->end);
     }
 
     /**
