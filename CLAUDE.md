@@ -1,6 +1,6 @@
 # WebUntis Dashboard
 
-Standalone Symfony 7 app that renders one day of WebUntis timetable data for
+Standalone Symfony 8 app that renders one day of WebUntis timetable data for
 several students. Runs on nginx + PHP-FPM only; no database, no build step
 for the app itself (bare metal, per `docs/nginx.conf.example`, or the one-image
 `Dockerfile` - same nginx + PHP-FPM, just both in one container).

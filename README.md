@@ -4,7 +4,7 @@ A single page showing today's WebUntis timetable for several students side by
 side. Built for a phone at breakfast or a small screen in the hallway: what is
 on today, and what changed.
 
-Symfony 7, PHP-FPM, nginx. No database, no queue, no build step. The only
+Symfony 8 (PHP 8.4+), PHP-FPM, nginx. No database, no queue, no build step. The only
 state - a filesystem cache, the admin-saved settings, which homework is
 ticked off, hand-entered exams, and the push subscriptions with their key -
 lives under `var/`.

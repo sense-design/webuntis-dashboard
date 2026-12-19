@@ -14,7 +14,7 @@
 # ends up owned by a user PHP-FPM cannot write as.
 #
 # WEB_USER     PHP-FPM user (default www-data).
-# FPM_SERVICE  systemd unit to reload afterwards, e.g. php8.3-fpm. Only needed
+# FPM_SERVICE  systemd unit to reload afterwards, e.g. php8.4-fpm. Only needed
 #              if OPcache runs with validate_timestamps=0.
 set -eu
 
